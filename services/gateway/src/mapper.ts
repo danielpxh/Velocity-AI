@@ -7,7 +7,7 @@
  * here.
  */
 
-import type { ItemKind, NewsItem, Sector } from "@velocity/schema";
+import type { ItemKind, MarketTick, NewsItem, Sector } from "@velocity/schema";
 import { SECTORS } from "@velocity/schema";
 
 const ITEM_KINDS: readonly ItemKind[] = ["article", "tweet", "market"] as const;
@@ -107,6 +107,28 @@ export function rowToNewsItem(row: NewsItemRow): NewsItem {
     ...(row.cluster_id !== null ? { clusterId: row.cluster_id } : {}),
   };
   return item;
+}
+
+/**
+ * Row shape of the `market_tick` table. One row per display symbol, latest
+ * wins. `pg` returns column names verbatim and may serialise DOUBLE PRECISION
+ * as a string, so numeric columns are typed `number | string`.
+ */
+export interface MarketTickRow {
+  symbol: string;
+  price: number | string;
+  change_pct: number | string;
+  as_of: Date | string;
+}
+
+/** Convert one `market_tick` row into a {@link MarketTick}. */
+export function rowToMarketTick(row: MarketTickRow): MarketTick {
+  return {
+    symbol: row.symbol,
+    price: toNumber(row.price),
+    changePct: toNumber(row.change_pct),
+    asOf: toIso(row.as_of),
+  };
 }
 
 export { MappingError };

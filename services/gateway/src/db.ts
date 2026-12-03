@@ -10,7 +10,7 @@
 import pg from "pg";
 import type { Sector } from "@velocity/schema";
 import type { FeedCursor } from "./cursor.js";
-import type { NewsItemRow } from "./mapper.js";
+import type { MarketTickRow, NewsItemRow } from "./mapper.js";
 
 const { Pool } = pg;
 
@@ -36,6 +36,19 @@ const NEWS_ITEM_COLUMNS = `
   cluster_id,
   dedup_hash
 `;
+
+/** Columns selected from `market_tick`, aligned with {@link MarketTickRow}. */
+const MARKET_TICK_COLUMNS = `
+  symbol,
+  price,
+  change_pct,
+  as_of
+`;
+
+/** Default cap on latest ticks returned; the ticker strip is small. */
+const DEFAULT_MARKET_LIMIT = 50;
+/** Hard upper bound to keep the query bounded regardless of caller input. */
+const MAX_MARKET_LIMIT = 200;
 
 /** Validated inputs for a feed page query. */
 export interface FeedQuery {
@@ -98,6 +111,29 @@ export class Database {
     `;
 
     const result = await this.pool.query<NewsItemRow>(sql, params);
+    return result.rows;
+  }
+
+  /**
+   * Fetch the latest market ticks, newest `as_of` first. The `market_tick`
+   * table holds one row per display symbol (latest wins), so this returns the
+   * current ticker state. The limit is clamped to a sane range; an empty table
+   * yields an empty array rather than an error.
+   */
+  async fetchLatestTicks(limit = DEFAULT_MARKET_LIMIT): Promise<MarketTickRow[]> {
+    const clamped =
+      Number.isInteger(limit) && limit > 0
+        ? Math.min(limit, MAX_MARKET_LIMIT)
+        : DEFAULT_MARKET_LIMIT;
+
+    const sql = `
+      SELECT ${MARKET_TICK_COLUMNS}
+      FROM market_tick
+      ORDER BY as_of DESC
+      LIMIT $1
+    `;
+
+    const result = await this.pool.query<MarketTickRow>(sql, [clamped]);
     return result.rows;
   }
 

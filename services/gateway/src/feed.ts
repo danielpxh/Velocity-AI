@@ -12,6 +12,7 @@ import { SECTORS } from "@velocity/schema";
 import type { Database } from "./db.js";
 import { decodeCursor, encodeCursor, type FeedCursor } from "./cursor.js";
 import { rowToNewsItem } from "./mapper.js";
+import { getLatestTicks, type Logger } from "./markets.js";
 
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
@@ -78,6 +79,7 @@ function parseCursor(raw: string | undefined): FeedCursor | undefined {
  */
 export async function getFeed(
   db: Database,
+  log: Logger,
   raw: RawFeedQuery,
 ): Promise<FeedResponse> {
   const sector = parseSector(raw.sector);
@@ -91,14 +93,17 @@ export async function getFeed(
     ...(cursor !== undefined ? { cursor } : {}),
   });
 
+  // Markets are secondary: a missing/empty table or a failed query yields an
+  // empty ticker (logged inside getLatestTicks) so the news feed still serves.
+  const ticker = await getLatestTicks(db, log);
+
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
   const items = pageRows.map(rowToNewsItem);
 
   const response: FeedResponse = {
     items,
-    // Ticker is served empty in Phase 1; the market feed lands with push.
-    ticker: [],
+    ticker,
   };
 
   if (hasMore) {

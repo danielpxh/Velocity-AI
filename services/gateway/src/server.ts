@@ -5,11 +5,14 @@
  * to the feed module) and delegate all logic to typed modules. Routes:
  *   GET /health  — liveness + DB connectivity.
  *   GET /feed    — paginated {@link FeedResponse}.
+ *   GET /markets — latest market ticks for the Markets tab.
  */
 
 import Fastify, { type FastifyInstance } from "fastify";
+import type { MarketTick } from "@velocity/schema";
 import type { Database } from "./db.js";
 import { BadRequestError, getFeed, type RawFeedQuery } from "./feed.js";
+import { getLatestTicks } from "./markets.js";
 
 export interface ServerDeps {
   readonly db: Database;
@@ -50,7 +53,7 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       };
 
       try {
-        return await getFeed(deps.db, raw);
+        return await getFeed(deps.db, request.log, raw);
       } catch (err) {
         if (err instanceof BadRequestError) {
           return reply.code(400).send({ error: err.message });
@@ -59,6 +62,13 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
       }
     },
   );
+
+  app.get("/markets", async (request): Promise<{ ticker: MarketTick[] }> => {
+    // getLatestTicks degrades gracefully: an empty/missing table or a failed
+    // query yields an empty array (logged), so this always returns 200.
+    const ticker = await getLatestTicks(deps.db, request.log);
+    return { ticker };
+  });
 
   return app;
 }
