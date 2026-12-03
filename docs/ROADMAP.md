@@ -11,17 +11,17 @@ RSS + NewsAPI aggregation → normalised DB → REST endpoint → basic feed UI.
 - [x] `GET /feed` REST endpoint
 - [x] Mobile feed screen rendering article cards
 
-## Phase 2 — Sectors
+## Phase 2 — Sectors ✅
 Sector classification + tab filtering.
-- [ ] Classifier tags items by sector
-- [ ] `GET /feed?sector=` filtering
-- [ ] Sector tabs in UI (For you, Finance, Tech, Gaming, …)
+- [x] Classifier tags items by sector (deterministic classifier in `services/processing`; LLM escalation hook dormant until Phase 6)
+- [x] `GET /feed?sector=` filtering
+- [x] Sector tabs in UI (For you, Finance, Tech, Gaming, …)
 
-## Phase 3 — Markets
+## Phase 3 — Markets ✅
 Market data ticker strip.
-- [ ] Yahoo Finance / Alpha Vantage connector → `MarketTick`
-- [ ] Ticker strip component (S&P 500, BTC, AAPL, NVDA…)
-- [ ] Markets tab (indices, crypto, forex, finance news)
+- [x] Alpha Vantage connector → `MarketTick` (indices via SPY/QQQ/DIA proxies, AAPL, NVDA, BTC)
+- [x] Ticker strip component (S&P 500, BTC, AAPL, NVDA…) — live from `FeedResponse.ticker`
+- [x] Markets tab (indices + finance news; crypto/forex/commodities stubbed)
 
 ## Phase 4 — Real-time tweets
 Twitter/X filtered stream integration.
