@@ -23,16 +23,17 @@ Market data ticker strip.
 - [x] Ticker strip component (S&P 500, BTC, AAPL, NVDA…) — live from `FeedResponse.ticker`
 - [x] Markets tab (indices + finance news; crypto/forex/commodities stubbed)
 
-## Phase 4 — Real-time tweets
+## Phase 4 — Real-time tweets ✅
 Twitter/X filtered stream integration.
-- [ ] Persistent WebSocket to filtered stream
-- [ ] Tweet card type (avatar + handle, distinct from articles)
+- [x] Persistent connection to the X API v2 filtered stream (NDJSON, auto-reconnect + backoff)
+- [x] Tweet card type (avatar + handle, distinct from articles) — already shipped in Phase 1, now fed by live tweets
+- [x] Rule sync + engagement score from public metrics
 
-## Phase 5 — Live push
+## Phase 5 — Live push ✅
 WebSocket push for live updates.
-- [ ] Redis pub/sub bus
-- [ ] WebSocket + SSE delivery from gateway
-- [ ] Client subscribes; new items appear without refresh
+- [x] Redis pub/sub bus (aggregation publishes, gateway subscribes)
+- [x] WebSocket + SSE delivery from gateway (`/stream/ws`, `/stream/sse`)
+- [x] Client subscribes; new items prepend and the ticker updates without refresh
 
 ## Phase 6 — AI layer
 Summarisation + deduplication clustering.
