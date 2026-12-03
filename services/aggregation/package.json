@@ -1,0 +1,27 @@
+{
+  "name": "@velocity/aggregation",
+  "version": "0.1.0",
+  "description": "Velocity AI ingestion service — source connectors, normalisation, dedup, and PostgreSQL storage",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/runner.js",
+    "ingest": "node dist/runner.js",
+    "test": "echo \"no tests yet\" && exit 0"
+  },
+  "dependencies": {
+    "@velocity/schema": "*",
+    "pg": "^8.13.1",
+    "rss-parser": "^3.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "typescript": "^5.7.2"
+  }
+}
