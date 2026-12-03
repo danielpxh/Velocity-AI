@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Velocity",
+    "slug": "velocity-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "velocity",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0B0E13",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "userInterfaceStyle": "dark"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    }
+  }
+}
