@@ -17,6 +17,7 @@ import { applyClassification } from "@velocity/processing";
 import { logger } from "./logger.js";
 import { runIngestion, runMarketPoll } from "./pipeline.js";
 import type { ItemClassifier } from "./normalise.js";
+import { createPublisher } from "./publisher.js";
 import { NewsStore } from "./store.js";
 
 /**
@@ -38,13 +39,20 @@ const processingClassifier: ItemClassifier = (item) => {
 
 async function main(): Promise<void> {
   const store = new NewsStore();
+  const publisher = createPublisher();
   try {
     await store.migrate();
-    const result = await runIngestion(store, undefined, processingClassifier);
+    const result = await runIngestion(
+      store,
+      undefined,
+      processingClassifier,
+      publisher,
+    );
     logger.info("ingestion run finished", { ...result });
-    const market = await runMarketPoll(store);
+    const market = await runMarketPoll(store, undefined, publisher);
     logger.info("market run finished", { ...market });
   } finally {
+    await publisher.close();
     await store.close();
   }
 }

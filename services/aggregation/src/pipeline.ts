@@ -14,6 +14,7 @@ import { pollMarketData } from "./connectors/market.js";
 import { logger } from "./logger.js";
 import { normalise, sanitiseEntry, type RawEntry, type ItemClassifier } from "./normalise.js";
 import type { NewsStore } from "./store.js";
+import type { PushPublisher } from "./publisher.js";
 
 /** A connector is any async producer of RawEntry[] that never throws. */
 export type Connector = () => Promise<RawEntry[]>;
@@ -80,10 +81,18 @@ export async function runIngestion(
   store: NewsStore,
   connectors: readonly Connector[] = DEFAULT_CONNECTORS,
   classifier?: ItemClassifier,
+  publisher?: PushPublisher,
 ): Promise<IngestResult> {
   const rawEntries = await collect(connectors);
   const items = normaliseBatch(rawEntries, classifier);
-  const { inserted, skipped } = await store.insertMany(items);
+  // Publish each newly-inserted item to the live bus (best-effort — the
+  // publisher swallows its own failures so ingestion never blocks on Redis).
+  const { inserted, skipped } = await store.insertMany(
+    items,
+    publisher !== undefined
+      ? (item) => void publisher.publishItem(item)
+      : undefined,
+  );
 
   const result: IngestResult = {
     fetched: rawEntries.length,
@@ -111,6 +120,7 @@ export interface MarketResult {
 export async function runMarketPoll(
   store: NewsStore,
   poll: MarketPoller = pollMarketData,
+  publisher?: PushPublisher,
 ): Promise<MarketResult> {
   let ticks: MarketTick[] = [];
   try {
@@ -122,6 +132,11 @@ export async function runMarketPoll(
   }
 
   const { upserted } = await store.upsertTicks(ticks);
+  // Publish the full tick set (not just upserted) so the ticker strip is
+  // always current on every poll. Best-effort — publisher swallows failures.
+  if (publisher !== undefined && ticks.length > 0) {
+    void publisher.publishTicks(ticks);
+  }
   const result: MarketResult = { fetched: ticks.length, upserted };
   logger.info("market poll complete", { ...result });
   return result;

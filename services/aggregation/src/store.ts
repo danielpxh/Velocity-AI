@@ -166,6 +166,7 @@ export class NewsStore {
    */
   async insertMany(
     items: readonly NewsItem[],
+    onInserted?: (item: NewsItem) => void,
   ): Promise<{ inserted: number; skipped: number }> {
     let inserted = 0;
     let skipped = 0;
@@ -181,6 +182,11 @@ export class NewsStore {
         const wrote = await this.insert(item);
         if (wrote) {
           inserted += 1;
+          // Notify only for genuinely new rows (post-dedup) so downstream
+          // publishers never fan out a duplicate story.
+          if (onInserted !== undefined) {
+            onInserted(item);
+          }
         } else {
           skipped += 1;
         }

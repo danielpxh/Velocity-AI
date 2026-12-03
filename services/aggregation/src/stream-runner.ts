@@ -23,6 +23,7 @@ import type { NewsItem } from "@velocity/schema";
 import { TwitterStreamClient, type OnTweet } from "./connectors/twitter.js";
 import { logger } from "./logger.js";
 import { normalise, sanitiseEntry, type ItemClassifier } from "./normalise.js";
+import { createPublisher } from "./publisher.js";
 import { NewsStore } from "./store.js";
 
 /** Authoritative classifier — same wiring as the polling runner. */
@@ -33,13 +34,15 @@ const processingClassifier: ItemClassifier = (item) => {
 
 async function main(): Promise<void> {
   const store = new NewsStore();
+  const publisher = createPublisher();
   await store.migrate();
 
   /**
-   * Per-tweet handler: sanitise → normalise → classify → insert. Returns the
-   * stored NewsItem so a future live-push layer (Phase 5) can fan it out.
-   * Never throws: the stream client isolates callback failures, but we also
-   * guard here so one bad tweet cannot disturb the connection.
+   * Per-tweet handler: sanitise → normalise → classify → insert → publish.
+   * On a genuinely new insert (not a dedup skip) the item is published to the
+   * Redis bus so the gateway pushes it to clients live. Never throws: the
+   * stream client isolates callback failures, but we also guard here so one
+   * bad tweet cannot disturb the connection.
    */
   const onTweet: OnTweet = async (entry) => {
     const clean = sanitiseEntry(entry);
@@ -56,7 +59,10 @@ async function main(): Promise<void> {
         engagementScore: item.engagementScore,
         inserted,
       });
-      // Phase 5: publish `item` to the Redis pub/sub bus here for live push.
+      // Live push: only fan out genuinely new tweets, not dedup skips.
+      if (inserted) {
+        await publisher.publishItem(item);
+      }
     } catch (error) {
       logger.error("tweet insert failed", {
         id: item.id,
@@ -77,6 +83,7 @@ async function main(): Promise<void> {
     logger.info("twitter stream shutting down", { signal });
     client
       .stop()
+      .then(() => publisher.close())
       .then(() => store.close())
       .then(() => {
         process.exit(0);

@@ -61,3 +61,10 @@ export type {
 } from "./pipeline.js";
 
 export { NewsStore } from "./store.js";
+
+export {
+  createPublisher,
+  CHANNEL_FEED,
+  CHANNEL_TICKER,
+} from "./publisher.js";
+export type { PushPublisher } from "./publisher.js";
