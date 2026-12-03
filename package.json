@@ -1,0 +1,18 @@
+{
+  "name": "velocity",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Velocity AI — real-time cross-sector news aggregation",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  }
+}
