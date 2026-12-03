@@ -1,20 +1,33 @@
 /**
- * LiveBadge — a small pulsing dot + "LIVE" label shown in the header to
- * signal that the feed updates in real time.
+ * LiveBadge — a small dot + status label in the header signalling the
+ * real-time connection. When `connected` is false it dims to a muted
+ * "RECONNECTING" state so the user knows pushes are paused.
  */
 
 import { StyleSheet, Text, View } from "react-native";
 import { colors, fontSize, fontWeight, radius, spacing } from "../theme/index.js";
 
-export function LiveBadge(): React.JSX.Element {
+export interface LiveBadgeProps {
+  /** Whether the live push stream is currently connected. Defaults to true. */
+  readonly connected?: boolean;
+}
+
+export function LiveBadge({
+  connected = true,
+}: LiveBadgeProps): React.JSX.Element {
+  const label = connected ? "LIVE" : "RECONNECTING";
+  const tint = connected ? colors.live : colors.textMuted;
   return (
     <View
       style={styles.container}
       accessibilityRole="text"
-      accessibilityLabel="Live feed"
+      accessibilityLabel={connected ? "Live feed" : "Reconnecting to live feed"}
     >
-      <View style={styles.dot} accessibilityElementsHidden />
-      <Text style={styles.label}>LIVE</Text>
+      <View
+        style={[styles.dot, { backgroundColor: tint }]}
+        accessibilityElementsHidden
+      />
+      <Text style={[styles.label, { color: tint }]}>{label}</Text>
     </View>
   );
 }

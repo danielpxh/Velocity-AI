@@ -12,7 +12,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarketTick, NewsItem, Sector } from "@velocity/schema";
-import { ApiError, fetchFeedPage, fetchNextFeedPage } from "../api/index.js";
+import {
+  ApiError,
+  fetchFeedPage,
+  fetchNextFeedPage,
+  StreamClient,
+} from "../api/index.js";
 
 /** `null` = the personalised "For you" feed. */
 export type FeedFilter = Sector | null;
@@ -30,6 +35,8 @@ export interface UseFeedResult {
   readonly isLoadingMore: boolean;
   /** No further pages available. */
   readonly isExhausted: boolean;
+  /** True while the live push stream is connected. */
+  readonly isLive: boolean;
   readonly error: string | null;
   setSector: (sector: FeedFilter) => void;
   loadMore: () => void;
@@ -123,6 +130,57 @@ export function useFeed(initialSector: FeedFilter = null): UseFeedResult {
     void loadFirstPage(sector, "initial");
   }, [sector, loadFirstPage]);
 
+  // Keep the current sector in a ref so the single long-lived stream
+  // subscription can filter without resubscribing on every sector change.
+  const sectorRef = useRef<FeedFilter>(sector);
+  useEffect(() => {
+    sectorRef.current = sector;
+  }, [sector]);
+
+  // Live updates: one WebSocket subscription for the hook's lifetime. New
+  // items matching the active sector prepend to the feed; ticker pushes update
+  // the strip. On reconnect we refresh to close any gap missed while offline.
+  const [isLive, setIsLive] = useState<boolean>(false);
+  useEffect(() => {
+    const everConnected = { value: false };
+    const client = new StreamClient({
+      onOpen: () => {
+        if (!mountedRef.current) {
+          return;
+        }
+        setIsLive(true);
+        // After a reconnect (not the first open), re-sync via REST.
+        if (everConnected.value) {
+          void loadFirstPage(sectorRef.current, "refresh");
+        }
+        everConnected.value = true;
+      },
+      onClose: () => {
+        if (mountedRef.current) {
+          setIsLive(false);
+        }
+      },
+      onItem: (item) => {
+        if (!mountedRef.current) {
+          return;
+        }
+        // Respect the active sector filter ("For you" = null shows all).
+        const active = sectorRef.current;
+        if (active !== null && item.sector !== active) {
+          return;
+        }
+        setItems((prev) => prependItem(prev, item));
+      },
+      onTicker: (ticks) => {
+        if (mountedRef.current) {
+          setTicker(ticks);
+        }
+      },
+    });
+    client.start();
+    return () => client.stop();
+  }, [loadFirstPage]);
+
   const setSector = useCallback(
     (next: FeedFilter) => {
       setSectorState((prev) => (prev === next ? prev : next));
@@ -189,6 +247,7 @@ export function useFeed(initialSector: FeedFilter = null): UseFeedResult {
     isRefreshing,
     isLoadingMore,
     isExhausted,
+    isLive,
     error,
     setSector,
     loadMore,
@@ -207,4 +266,15 @@ function mergeItems(
   const seen = new Set(existing.map((item) => item.id));
   const fresh = incoming.filter((item) => !seen.has(item.id));
   return fresh.length === 0 ? existing : [...existing, ...fresh];
+}
+
+/** Prepend a live item to the top of the feed, skipping it if already present. */
+function prependItem(
+  existing: readonly NewsItem[],
+  item: NewsItem,
+): readonly NewsItem[] {
+  if (existing.some((existingItem) => existingItem.id === item.id)) {
+    return existing;
+  }
+  return [item, ...existing];
 }

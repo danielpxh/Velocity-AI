@@ -53,7 +53,7 @@ export function FeedScreen(): React.JSX.Element {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.container}>
-        <FeedHeader />
+        <FeedHeader live={feed.isLive} />
         <SearchBar />
         <SectorTabs active={feed.sector} onChange={feed.setSector} />
         <TickerStrip ticks={feed.ticker} />

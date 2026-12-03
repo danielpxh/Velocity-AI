@@ -6,7 +6,12 @@ import { StyleSheet, Text, View } from "react-native";
 import { colors, fontSize, fontWeight, spacing } from "../theme/index.js";
 import { LiveBadge } from "./LiveBadge.js";
 
-export function FeedHeader(): React.JSX.Element {
+export interface FeedHeaderProps {
+  /** Whether the live push stream is connected. Drives the badge state. */
+  readonly live?: boolean;
+}
+
+export function FeedHeader({ live = true }: FeedHeaderProps): React.JSX.Element {
   return (
     <View style={styles.row}>
       <Text
@@ -16,7 +21,7 @@ export function FeedHeader(): React.JSX.Element {
       >
         Briefed
       </Text>
-      <LiveBadge />
+      <LiveBadge connected={live} />
     </View>
   );
 }
