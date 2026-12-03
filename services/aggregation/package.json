@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@velocity/schema": "*",
+    "@velocity/processing": "*",
     "pg": "^8.13.1",
     "rss-parser": "^3.13.0"
   },

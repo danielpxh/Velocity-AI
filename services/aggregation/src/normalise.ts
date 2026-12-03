@@ -12,6 +12,13 @@ import type { ItemKind, NewsItem, Sector } from "@velocity/schema";
 import { classifySector } from "./classifier.js";
 import { computeDedupHash } from "./dedup.js";
 
+/**
+ * Injectable classifier function. Receives a normalised NewsItem and returns
+ * a new NewsItem with `sector` (and optionally `tags`) set. When not provided,
+ * the built-in naive keyword classifier is used as a fallback.
+ */
+export type ItemClassifier = (item: NewsItem) => NewsItem;
+
 /** Source-agnostic entry produced by a connector before normalisation. */
 export interface RawEntry {
   readonly kind: ItemKind;
@@ -92,12 +99,17 @@ export function sanitiseEntry(entry: RawEntry): RawEntry | undefined {
  * Normalises a RawEntry into a NewsItem. The entry must already have passed
  * sanitiseEntry. Processing-stage fields (rankScore, clusterId) are left unset;
  * summary defaults to an empty string until the summariser fills it.
+ *
+ * When a `classifier` is provided, it is applied after the item is built so
+ * the classifier has access to all NewsItem fields. Otherwise the built-in
+ * naive keyword classifier is used as a fallback.
  */
-export function normalise(entry: RawEntry): NewsItem {
+export function normalise(entry: RawEntry, classifier?: ItemClassifier): NewsItem {
   const now = new Date().toISOString();
   const timestamp = toIso(entry.publishedAt, now);
 
-  const sector = classifySector({
+  // Naive fallback sector — may be overridden by the injected classifier.
+  const fallbackSector = classifySector({
     title: entry.title,
     summary: entry.summary,
     tags: entry.tags,
@@ -115,7 +127,7 @@ export function normalise(entry: RawEntry): NewsItem {
     source: {
       name: entry.source.name,
     },
-    sector,
+    sector: fallbackSector,
     tags: [...(entry.tags ?? [])],
     timestamp,
     ingestedAt: now,
@@ -137,6 +149,12 @@ export function normalise(entry: RawEntry): NewsItem {
   }
   if (entry.source.iconUrl !== undefined) {
     item.source.iconUrl = entry.source.iconUrl;
+  }
+
+  // Apply the authoritative classifier when provided; otherwise the naive
+  // fallbackSector above is already set.
+  if (classifier !== undefined) {
+    return classifier(item);
   }
 
   return item;

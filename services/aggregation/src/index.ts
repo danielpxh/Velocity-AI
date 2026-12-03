@@ -28,7 +28,7 @@ export {
 export type { DedupInput } from "./dedup.js";
 
 export { normalise, sanitiseEntry } from "./normalise.js";
-export type { RawEntry } from "./normalise.js";
+export type { RawEntry, ItemClassifier } from "./normalise.js";
 
 export {
   runIngestion,

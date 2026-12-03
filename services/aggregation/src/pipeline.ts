@@ -12,11 +12,14 @@ import { pollRssFeeds } from "./connectors/rss.js";
 import { pollNewsApi } from "./connectors/newsapi.js";
 import { pollMarketData } from "./connectors/market.js";
 import { logger } from "./logger.js";
-import { normalise, sanitiseEntry, type RawEntry } from "./normalise.js";
+import { normalise, sanitiseEntry, type RawEntry, type ItemClassifier } from "./normalise.js";
 import type { NewsStore } from "./store.js";
 
 /** A connector is any async producer of RawEntry[] that never throws. */
 export type Connector = () => Promise<RawEntry[]>;
+
+/** Re-export so runner.ts can import from one place. */
+export type { ItemClassifier } from "./normalise.js";
 
 /** Default set of connectors wired for Phase 1. */
 export const DEFAULT_CONNECTORS: readonly Connector[] = [
@@ -51,7 +54,10 @@ async function collect(connectors: readonly Connector[]): Promise<RawEntry[]> {
 }
 
 /** Sanitises and normalises raw entries, dropping in-batch dedup duplicates. */
-export function normaliseBatch(entries: readonly RawEntry[]): NewsItem[] {
+export function normaliseBatch(
+  entries: readonly RawEntry[],
+  classifier?: ItemClassifier,
+): NewsItem[] {
   const items: NewsItem[] = [];
   const seen = new Set<string>();
   for (const entry of entries) {
@@ -59,7 +65,7 @@ export function normaliseBatch(entries: readonly RawEntry[]): NewsItem[] {
     if (clean === undefined) {
       continue;
     }
-    const item = normalise(clean);
+    const item = normalise(clean, classifier);
     if (seen.has(item.dedupHash)) {
       continue;
     }
@@ -73,9 +79,10 @@ export function normaliseBatch(entries: readonly RawEntry[]): NewsItem[] {
 export async function runIngestion(
   store: NewsStore,
   connectors: readonly Connector[] = DEFAULT_CONNECTORS,
+  classifier?: ItemClassifier,
 ): Promise<IngestResult> {
   const rawEntries = await collect(connectors);
-  const items = normaliseBatch(rawEntries);
+  const items = normaliseBatch(rawEntries, classifier);
   const { inserted, skipped } = await store.insertMany(items);
 
   const result: IngestResult = {

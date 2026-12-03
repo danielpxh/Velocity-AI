@@ -5,19 +5,42 @@
  * `node dist/runner.js`. Requires DATABASE_URL; NEWSAPI_KEY and
  * ALPHA_VANTAGE_KEY are optional (their connectors skip gracefully when unset).
  *
- * Scheduling (cron / interval loop) lives outside this process for Phase 1 —
- * this runner performs a single pass so it is easy to invoke from a scheduler.
+ * The runner wires the authoritative classifier from @velocity/processing into
+ * the ingestion pipeline so every item gets properly classified by the
+ * weighted keyword + source-hint classifier rather than the naive fallback.
+ *
+ * Scheduling (cron / interval loop) lives outside this process — this runner
+ * performs a single pass so it is easy to invoke from a scheduler.
  */
 
+import { applyClassification } from "@velocity/processing";
 import { logger } from "./logger.js";
 import { runIngestion, runMarketPoll } from "./pipeline.js";
+import type { ItemClassifier } from "./normalise.js";
 import { NewsStore } from "./store.js";
+
+/**
+ * The authoritative classifier: wraps `applyClassification` from the
+ * processing service into the `ItemClassifier` shape the pipeline expects.
+ */
+const processingClassifier: ItemClassifier = (item) => {
+  const { item: classified, classification } = applyClassification(item, {
+    enrichTags: true,
+  });
+  logger.info("classified", {
+    id: classified.id,
+    sector: classification.sector,
+    confidence: classification.confidence,
+    reason: classification.reason,
+  });
+  return classified;
+};
 
 async function main(): Promise<void> {
   const store = new NewsStore();
   try {
     await store.migrate();
-    const result = await runIngestion(store);
+    const result = await runIngestion(store, undefined, processingClassifier);
     logger.info("ingestion run finished", { ...result });
     const market = await runMarketPoll(store);
     logger.info("market run finished", { ...market });
