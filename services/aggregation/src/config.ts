@@ -43,6 +43,60 @@ export const RSS_FEEDS: readonly FeedSource[] = [
 export const NEWSAPI_ENDPOINT =
   "https://newsapi.org/v2/top-headlines?language=en&pageSize=50";
 
+/**
+ * X / Twitter API v2 filtered stream.
+ *
+ * The filtered stream is a persistent HTTP streaming connection (not a classic
+ * WebSocket): the server holds the response open and writes newline-delimited
+ * JSON — one tweet payload per line, with blank "\r\n" keep-alive lines in
+ * between. Rules that decide which tweets the stream delivers are managed out
+ * of band via the rules endpoint. See:
+ *   https://docs.x.com/x-api/posts/filtered-stream/introduction
+ *   GET  /2/tweets/search/stream          — connect to the stream
+ *   GET/POST /2/tweets/search/stream/rules — list / add / delete rules
+ * Auth is OAuth 2.0 App-Only: Authorization: Bearer <TWITTER_BEARER_TOKEN>.
+ */
+export const TWITTER_STREAM_ENDPOINT =
+  "https://api.x.com/2/tweets/search/stream";
+export const TWITTER_STREAM_RULES_ENDPOINT =
+  "https://api.x.com/2/tweets/search/stream/rules";
+
+/**
+ * Query parameters appended to the stream connection so each delivered tweet
+ * carries the author's profile (for source.name / handle / avatar) and public
+ * metrics (for engagementScore). `expansions=author_id` pulls the author into
+ * `includes.users`; the field lists select exactly what we map.
+ */
+export const TWITTER_STREAM_PARAMS: Readonly<Record<string, string>> = {
+  expansions: "author_id",
+  "tweet.fields": "created_at,public_metrics,lang",
+  "user.fields": "name,username,profile_image_url",
+};
+
+/**
+ * A filtered-stream rule. `value` is the rule query (keywords, operators, or
+ * `from:` account filters); `tag` is a human-readable label echoed back on
+ * matching tweets so we know which rule fired. Keep the list small — standard
+ * access caps the number of rules and their length.
+ */
+export interface TwitterRule {
+  readonly value: string;
+  readonly tag: string;
+}
+
+/**
+ * Tracked keywords / accounts for the filtered stream. These define what the
+ * real-time tweet firehose delivers. Edit this list to follow more accounts or
+ * topics; the rule sync (connectors/twitter.ts) reconciles the live stream to
+ * exactly this set on startup.
+ */
+export const TWITTER_RULES: readonly TwitterRule[] = [
+  { value: "(breaking news OR markets) lang:en -is:retweet", tag: "news-markets" },
+  { value: "(stocks OR \"stock market\" OR earnings) lang:en -is:retweet", tag: "finance" },
+  { value: "(crypto OR bitcoin OR ethereum) lang:en -is:retweet", tag: "crypto" },
+  { value: "from:Reuters OR from:BBCBreaking OR from:CNBC", tag: "wire-accounts" },
+];
+
 /** Base URL for the Alpha Vantage REST API. */
 export const ALPHA_VANTAGE_ENDPOINT = "https://www.alphavantage.co/query";
 

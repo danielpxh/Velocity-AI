@@ -38,6 +38,13 @@ export interface RawEntry {
   readonly tags?: readonly string[];
   /** Per-source sector hint used only when classification is unsure. */
   readonly defaultSector?: Sector;
+  /**
+   * Optional pre-computed engagement signal in the inclusive 0–1 range. When a
+   * connector can derive engagement from source metrics (e.g. a tweet's likes
+   * and retweets), it sets this so normalise() seeds engagementScore from it
+   * instead of the 0 default. Values outside 0–1 are clamped.
+   */
+  readonly engagement?: number;
 }
 
 function toText(value: unknown): string | undefined {
@@ -131,7 +138,7 @@ export function normalise(entry: RawEntry, classifier?: ItemClassifier): NewsIte
     tags: [...(entry.tags ?? [])],
     timestamp,
     ingestedAt: now,
-    engagementScore: clamp01(0),
+    engagementScore: clamp01(entry.engagement ?? 0),
     dedupHash,
   };
 

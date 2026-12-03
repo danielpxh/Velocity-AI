@@ -10,12 +10,29 @@ export {
   ALPHA_VANTAGE_ENDPOINT,
   MARKET_SYMBOLS,
   DEFAULT_SECTOR,
+  TWITTER_RULES,
+  TWITTER_STREAM_ENDPOINT,
+  TWITTER_STREAM_RULES_ENDPOINT,
+  TWITTER_STREAM_PARAMS,
 } from "./config.js";
-export type { FeedSource, MarketSymbol, MarketProvider } from "./config.js";
+export type {
+  FeedSource,
+  MarketSymbol,
+  MarketProvider,
+  TwitterRule,
+} from "./config.js";
 
 export { pollRssFeeds } from "./connectors/rss.js";
 export { pollNewsApi } from "./connectors/newsapi.js";
 export { pollMarketData } from "./connectors/market.js";
+export {
+  TwitterStreamClient,
+  syncTwitterRules,
+  tweetToRawEntry,
+  parseStreamLine,
+  engagementFromMetrics,
+} from "./connectors/twitter.js";
+export type { OnTweet, TwitterStreamOptions } from "./connectors/twitter.js";
 
 export { classifySector } from "./classifier.js";
 export type { ClassifierInput } from "./classifier.js";

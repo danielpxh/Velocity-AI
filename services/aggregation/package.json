@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/runner.js",
     "ingest": "node dist/runner.js",
+    "stream": "node dist/stream-runner.js",
     "test": "echo \"no tests yet\" && exit 0"
   },
   "dependencies": {
