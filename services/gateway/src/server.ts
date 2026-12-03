@@ -3,16 +3,21 @@
  *
  * Handlers stay thin: they validate/sanitise input at the boundary (delegated
  * to the feed module) and delegate all logic to typed modules. Routes:
- *   GET /health  — liveness + DB connectivity.
- *   GET /feed    — paginated {@link FeedResponse}.
- *   GET /markets — latest market ticks for the Markets tab.
+ *   GET /health      — liveness + DB connectivity + push stats.
+ *   GET /feed        — paginated {@link FeedResponse}.
+ *   GET /markets     — latest market ticks for the Markets tab.
+ *   GET /stream/ws   — WebSocket push (PushEvent JSON messages).
+ *   GET /stream/sse  — SSE push (lightweight fallback).
  */
 
 import Fastify, { type FastifyInstance } from "fastify";
+import websocketPlugin from "@fastify/websocket";
 import type { MarketTick } from "@velocity/schema";
 import type { Database } from "./db.js";
 import { BadRequestError, getFeed, type RawFeedQuery } from "./feed.js";
 import { getLatestTicks } from "./markets.js";
+import { Hub } from "./hub.js";
+import { registerStreamRoutes } from "./stream.js";
 
 export interface ServerDeps {
   readonly db: Database;
@@ -24,15 +29,25 @@ interface FeedQuerystring {
   limit?: string;
 }
 
-export function buildServer(deps: ServerDeps): FastifyInstance {
+export interface BuildResult {
+  readonly app: FastifyInstance;
+  readonly hub: Hub;
+}
+
+export function buildServer(deps: ServerDeps): BuildResult {
   const app = Fastify({ logger: true });
+
+  // Register WebSocket support (required before stream routes).
+  void app.register(websocketPlugin);
+
+  // The hub fans out PushEvents to connected WS / SSE clients.
+  const hub = new Hub(app.log);
 
   app.get("/health", async (_request, reply) => {
     try {
       await deps.db.ping();
-      return { status: "ok" };
+      return { status: "ok", push: hub.stats() };
     } catch {
-      // Don't leak connection details to clients or logs here.
       return reply.code(503).send({ status: "degraded" });
     }
   });
@@ -64,11 +79,12 @@ export function buildServer(deps: ServerDeps): FastifyInstance {
   );
 
   app.get("/markets", async (request): Promise<{ ticker: MarketTick[] }> => {
-    // getLatestTicks degrades gracefully: an empty/missing table or a failed
-    // query yields an empty array (logged), so this always returns 200.
     const ticker = await getLatestTicks(deps.db, request.log);
     return { ticker };
   });
 
-  return app;
+  // Real-time push endpoints.
+  registerStreamRoutes(app, hub);
+
+  return { app, hub };
 }
