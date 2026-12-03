@@ -2,14 +2,14 @@
 
 Build in priority order. Each phase is shippable on its own.
 
-## Phase 1 — Foundation feed
+## Phase 1 — Foundation feed ✅
 RSS + NewsAPI aggregation → normalised DB → REST endpoint → basic feed UI.
-- [ ] Aggregation service skeleton with RSS poller
-- [ ] NewsAPI connector
-- [ ] Normalise to `NewsItem` schema + dedup by URL hash
-- [ ] PostgreSQL storage + full-text index
-- [ ] `GET /feed` REST endpoint
-- [ ] Mobile feed screen rendering article cards
+- [x] Aggregation service skeleton with RSS poller
+- [x] NewsAPI connector
+- [x] Normalise to `NewsItem` schema + dedup by URL hash
+- [x] PostgreSQL storage + full-text index
+- [x] `GET /feed` REST endpoint
+- [x] Mobile feed screen rendering article cards
 
 ## Phase 2 — Sectors
 Sector classification + tab filtering.
