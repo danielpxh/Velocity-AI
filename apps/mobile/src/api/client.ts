@@ -8,7 +8,7 @@
  * in a component.
  */
 
-import type { FeedResponse, Sector } from "@velocity/schema";
+import type { FeedResponse, MarketTick, Sector } from "@velocity/schema";
 import { SECTORS } from "@velocity/schema";
 import { config } from "../config.js";
 
@@ -149,4 +149,63 @@ export function fetchNextFeedPage(
     ...(options.limit !== undefined ? { limit: options.limit } : {}),
   };
   return requestFeed(query, signal);
+}
+
+/** Shape returned by GET /markets. */
+interface MarketsResponse {
+  readonly ticker: readonly MarketTick[];
+}
+
+/**
+ * Narrow an unknown JSON payload to {@link MarketsResponse}. Mirrors
+ * {@link parseFeedResponse}: a shallow structural check of the `ticker`
+ * envelope the UI depends on, not a full walk of every tick. Empty-safe —
+ * a `{ ticker: [] }` payload is valid and yields an empty array.
+ */
+function parseMarketsResponse(payload: unknown): MarketTick[] {
+  if (!isRecord(payload)) {
+    throw new ApiError("Malformed markets response: expected an object");
+  }
+  const { ticker } = payload;
+  if (!Array.isArray(ticker)) {
+    throw new ApiError("Malformed markets response: `ticker` is not an array");
+  }
+  return ticker as MarketTick[];
+}
+
+/**
+ * Fetch the latest market ticks from the gateway. The endpoint always returns
+ * `200` with `{ ticker: MarketTick[] }` (an empty array when there is no data),
+ * so callers can treat the result as empty-safe.
+ */
+export async function fetchMarkets(signal?: AbortSignal): Promise<MarketTick[]> {
+  const url = `${config.apiBaseUrl}/markets`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      ...(signal !== undefined ? { signal } : {}),
+    });
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : "Network error";
+    throw new ApiError(`Failed to reach markets: ${message}`);
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      `Markets request failed with status ${response.status}`,
+      response.status,
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ApiError("Markets response was not valid JSON");
+  }
+
+  return parseMarketsResponse(body);
 }

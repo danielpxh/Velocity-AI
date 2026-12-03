@@ -11,7 +11,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { NewsItem, Sector } from "@velocity/schema";
+import type { MarketTick, NewsItem, Sector } from "@velocity/schema";
 import { ApiError, fetchFeedPage, fetchNextFeedPage } from "../api/index.js";
 
 /** `null` = the personalised "For you" feed. */
@@ -19,6 +19,8 @@ export type FeedFilter = Sector | null;
 
 export interface UseFeedResult {
   readonly items: readonly NewsItem[];
+  /** Latest market ticks carried by the feed response; refreshes with it. */
+  readonly ticker: readonly MarketTick[];
   readonly sector: FeedFilter;
   /** First-page load in progress. */
   readonly isLoading: boolean;
@@ -51,6 +53,7 @@ function sectorOptions(sector: FeedFilter): { sector?: Sector } {
 export function useFeed(initialSector: FeedFilter = null): UseFeedResult {
   const [sector, setSectorState] = useState<FeedFilter>(initialSector);
   const [items, setItems] = useState<readonly NewsItem[]>([]);
+  const [ticker, setTicker] = useState<readonly MarketTick[]>([]);
   const [cursor, setCursor] = useState<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -94,6 +97,7 @@ export function useFeed(initialSector: FeedFilter = null): UseFeedResult {
           return;
         }
         setItems(page.items);
+        setTicker(page.ticker);
         setCursor(page.nextCursor);
         setIsExhausted(page.nextCursor === undefined);
       } catch (err) {
@@ -179,6 +183,7 @@ export function useFeed(initialSector: FeedFilter = null): UseFeedResult {
 
   return {
     items,
+    ticker,
     sector,
     isLoading,
     isRefreshing,

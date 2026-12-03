@@ -1,8 +1,8 @@
 /**
  * TickerStrip — a horizontal strip of market ticks above the feed. Green for a
- * positive `changePct`, red for negative. The ticker is empty in Phase 1 (the
- * market connector lands in Phase 3), so the strip renders a quiet placeholder
- * when there is nothing to show rather than disappearing.
+ * positive `changePct`, red for negative. Empty-safe: when there are no ticks
+ * (e.g. before the first `FeedResponse.ticker` arrives) it renders a quiet
+ * placeholder rather than disappearing.
  */
 
 import { ScrollView, StyleSheet, Text, View } from "react-native";

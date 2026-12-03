@@ -2,15 +2,16 @@
  * FeedScreen — the Briefed screen.
  *
  * Composes the header + live badge, search bar, sector tabs, market ticker
- * strip, the scrollable feed (a FlatList with infinite scroll), and the bottom
- * navigation. Feed data and pagination are owned by `useFeed`; this screen only
- * wires the pieces together and handles the loading / error / empty states.
+ * strip, and the scrollable feed (a FlatList with infinite scroll). Feed data,
+ * pagination, and the ticker are owned by `useFeed`; this screen only wires the
+ * pieces together and handles the loading / error / empty states.
  *
- * Phase 1: the Feed tab is live; the other bottom-nav tabs are stubs. The
- * ticker is empty (Phase 3), so the strip renders its placeholder.
+ * The bottom navigation lives in `AppShell`, which hosts this screen. The
+ * ticker is populated from `FeedResponse.ticker` (Phase 3); the strip renders
+ * its placeholder only while that array is empty.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import {
   FlatList,
   type ListRenderItemInfo,
@@ -27,7 +28,6 @@ import { SearchBar } from "../components/SearchBar.js";
 import { SectorTabs } from "../components/SectorTabs.js";
 import { TickerStrip } from "../components/TickerStrip.js";
 import { FeedCard } from "../components/FeedCard.js";
-import { BottomNav, type NavTab } from "../components/BottomNav.js";
 import {
   FeedEmpty,
   FeedError,
@@ -37,7 +37,6 @@ import { ListFooter } from "../components/ListFooter.js";
 
 export function FeedScreen(): React.JSX.Element {
   const feed = useFeed(null);
-  const [navTab, setNavTab] = useState<NavTab>("feed");
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<NewsItem>) => <FeedCard item={item} />,
@@ -57,7 +56,7 @@ export function FeedScreen(): React.JSX.Element {
         <FeedHeader />
         <SearchBar />
         <SectorTabs active={feed.sector} onChange={feed.setSector} />
-        <TickerStrip ticks={[]} />
+        <TickerStrip ticks={feed.ticker} />
 
         {showInitialLoading ? (
           <FeedLoading />
@@ -93,8 +92,6 @@ export function FeedScreen(): React.JSX.Element {
             }
           />
         )}
-
-        <BottomNav active={navTab} onChange={setNavTab} />
       </View>
     </SafeAreaView>
   );
