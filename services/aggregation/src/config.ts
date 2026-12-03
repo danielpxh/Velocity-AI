@@ -43,6 +43,47 @@ export const RSS_FEEDS: readonly FeedSource[] = [
 export const NEWSAPI_ENDPOINT =
   "https://newsapi.org/v2/top-headlines?language=en&pageSize=50";
 
+/** Base URL for the Alpha Vantage REST API. */
+export const ALPHA_VANTAGE_ENDPOINT = "https://www.alphavantage.co/query";
+
+/**
+ * How a market symbol is sourced from Alpha Vantage.
+ *
+ * - `equity`  — a stock or ETF quoted via the GLOBAL_QUOTE function. On the
+ *               free tier equity indices (S&P 500, NASDAQ, DOW) are not
+ *               directly quotable, so we track the liquid ETF proxies SPY, QQQ
+ *               and DIA instead and label them with a human-readable symbol.
+ * - `crypto`  — a digital currency quoted via the DIGITAL_CURRENCY_DAILY
+ *               function, which returns a daily series we derive price and
+ *               day-over-day change from.
+ */
+export type MarketProvider = "equity" | "crypto";
+
+export interface MarketSymbol {
+  /** Display symbol stored on the MarketTick, e.g. "S&P 500", "AAPL", "BTC". */
+  readonly symbol: string;
+  /** Ticker as Alpha Vantage knows it, e.g. "SPY", "AAPL", "BTC". */
+  readonly ticker: string;
+  /** Which Alpha Vantage function to call for this symbol. */
+  readonly provider: MarketProvider;
+  /** Fiat quote currency for crypto symbols. Ignored for equities. */
+  readonly market?: string;
+}
+
+/**
+ * Symbols shown on the ticker strip. Indices are tracked via ETF proxies on
+ * the free tier (see MarketProvider docs): SPY→S&P 500, QQQ→NASDAQ, DIA→DOW.
+ * Extend this list as the strip grows.
+ */
+export const MARKET_SYMBOLS: readonly MarketSymbol[] = [
+  { symbol: "S&P 500", ticker: "SPY", provider: "equity" },
+  { symbol: "NASDAQ", ticker: "QQQ", provider: "equity" },
+  { symbol: "DOW", ticker: "DIA", provider: "equity" },
+  { symbol: "AAPL", ticker: "AAPL", provider: "equity" },
+  { symbol: "NVDA", ticker: "NVDA", provider: "equity" },
+  { symbol: "BTC", ticker: "BTC", provider: "crypto", market: "USD" },
+];
+
 /** Network timeout for a single source fetch, in milliseconds. */
 export const FETCH_TIMEOUT_MS = 15_000;
 

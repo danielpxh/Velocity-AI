@@ -4,11 +4,18 @@
  * classifier, the pipeline, and the store.
  */
 
-export { RSS_FEEDS, NEWSAPI_ENDPOINT, DEFAULT_SECTOR } from "./config.js";
-export type { FeedSource } from "./config.js";
+export {
+  RSS_FEEDS,
+  NEWSAPI_ENDPOINT,
+  ALPHA_VANTAGE_ENDPOINT,
+  MARKET_SYMBOLS,
+  DEFAULT_SECTOR,
+} from "./config.js";
+export type { FeedSource, MarketSymbol, MarketProvider } from "./config.js";
 
 export { pollRssFeeds } from "./connectors/rss.js";
 export { pollNewsApi } from "./connectors/newsapi.js";
+export { pollMarketData } from "./connectors/market.js";
 
 export { classifySector } from "./classifier.js";
 export type { ClassifierInput } from "./classifier.js";
@@ -25,9 +32,15 @@ export type { RawEntry } from "./normalise.js";
 
 export {
   runIngestion,
+  runMarketPoll,
   normaliseBatch,
   DEFAULT_CONNECTORS,
 } from "./pipeline.js";
-export type { Connector, IngestResult } from "./pipeline.js";
+export type {
+  Connector,
+  IngestResult,
+  MarketPoller,
+  MarketResult,
+} from "./pipeline.js";
 
 export { NewsStore } from "./store.js";

@@ -7,9 +7,10 @@
  * the authoritative unique-index dedup at write time.
  */
 
-import type { NewsItem } from "@velocity/schema";
+import type { MarketTick, NewsItem } from "@velocity/schema";
 import { pollRssFeeds } from "./connectors/rss.js";
 import { pollNewsApi } from "./connectors/newsapi.js";
+import { pollMarketData } from "./connectors/market.js";
 import { logger } from "./logger.js";
 import { normalise, sanitiseEntry, type RawEntry } from "./normalise.js";
 import type { NewsStore } from "./store.js";
@@ -84,5 +85,37 @@ export async function runIngestion(
     skipped,
   };
   logger.info("ingestion cycle complete", { ...result });
+  return result;
+}
+
+/** A market poller is any async producer of MarketTick[] that never throws. */
+export type MarketPoller = () => Promise<MarketTick[]>;
+
+export interface MarketResult {
+  readonly fetched: number;
+  readonly upserted: number;
+}
+
+/**
+ * Runs one market-data poll and upserts the ticks (latest wins per symbol).
+ * The poller isolates its own failures; this is a last-resort guard so a
+ * throwing poller cannot abort the cycle.
+ */
+export async function runMarketPoll(
+  store: NewsStore,
+  poll: MarketPoller = pollMarketData,
+): Promise<MarketResult> {
+  let ticks: MarketTick[] = [];
+  try {
+    ticks = await poll();
+  } catch (error) {
+    logger.error("market poller threw unexpectedly", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+
+  const { upserted } = await store.upsertTicks(ticks);
+  const result: MarketResult = { fetched: ticks.length, upserted };
+  logger.info("market poll complete", { ...result });
   return result;
 }

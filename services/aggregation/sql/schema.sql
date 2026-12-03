@@ -49,3 +49,22 @@ CREATE INDEX IF NOT EXISTS news_item_fts_idx
 CREATE INDEX IF NOT EXISTS news_item_sector_idx ON news_item (sector);
 CREATE INDEX IF NOT EXISTS news_item_timestamp_idx ON news_item (timestamp DESC);
 CREATE INDEX IF NOT EXISTS news_item_cluster_idx ON news_item (cluster_id);
+
+-- Velocity AI — market ticks (ticker strip).
+--
+-- One row per display symbol; the latest poll wins. Keyed by symbol so an
+-- upsert (ON CONFLICT (symbol) DO UPDATE) keeps only the newest price,
+-- changePct, and asOf. Mirrors the @velocity/schema MarketTick shape.
+--
+-- Idempotent: safe to run on every startup / migration.
+
+CREATE TABLE IF NOT EXISTS market_tick (
+    symbol      TEXT PRIMARY KEY,
+    price       DOUBLE PRECISION NOT NULL,
+    change_pct  DOUBLE PRECISION NOT NULL,
+    as_of       TIMESTAMPTZ NOT NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Freshest ticks first for the ticker strip.
+CREATE INDEX IF NOT EXISTS market_tick_as_of_idx ON market_tick (as_of DESC);

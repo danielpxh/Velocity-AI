@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { Pool, type PoolClient, type QueryResultRow } from "pg";
-import type { NewsItem, Sector } from "@velocity/schema";
+import type { MarketTick, NewsItem, Sector } from "@velocity/schema";
 import { requireEnv } from "./env.js";
 import { logger } from "./logger.js";
 
@@ -39,6 +39,23 @@ interface NewsItemRow extends QueryResultRow {
   readonly rank_score: number | null;
   readonly cluster_id: string | null;
   readonly dedup_hash: string;
+}
+
+/** Row shape of market_tick (snake_case columns). */
+interface MarketTickRow extends QueryResultRow {
+  readonly symbol: string;
+  readonly price: number;
+  readonly change_pct: number;
+  readonly as_of: Date;
+}
+
+function rowToMarketTick(row: MarketTickRow): MarketTick {
+  return {
+    symbol: row.symbol,
+    price: row.price,
+    changePct: row.change_pct,
+    asOf: row.as_of.toISOString(),
+  };
 }
 
 function rowToNewsItem(row: NewsItemRow): NewsItem {
@@ -198,6 +215,58 @@ export class NewsStore {
       [query, limit],
     );
     return result.rows.map(rowToNewsItem);
+  }
+
+  /**
+   * Upserts one market tick keyed by symbol — latest wins. Returns true when a
+   * row was inserted or updated.
+   */
+  async upsertTick(tick: MarketTick): Promise<boolean> {
+    const result = await this.pool.query(
+      `INSERT INTO market_tick (symbol, price, change_pct, as_of, updated_at)
+       VALUES ($1, $2, $3, $4, now())
+       ON CONFLICT (symbol) DO UPDATE SET
+         price = EXCLUDED.price,
+         change_pct = EXCLUDED.change_pct,
+         as_of = EXCLUDED.as_of,
+         updated_at = now()`,
+      [tick.symbol, tick.price, tick.changePct, tick.asOf],
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  /**
+   * Upserts many ticks. Each is written in its own statement so one bad row
+   * does not abort the rest. Returns how many were written.
+   */
+  async upsertTicks(ticks: readonly MarketTick[]): Promise<{ upserted: number }> {
+    let upserted = 0;
+    for (const tick of ticks) {
+      try {
+        const wrote = await this.upsertTick(tick);
+        if (wrote) {
+          upserted += 1;
+        }
+      } catch (error) {
+        logger.error("tick upsert failed", {
+          symbol: tick.symbol,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return { upserted };
+  }
+
+  /** Latest tick per symbol, freshest first — the ticker strip. */
+  async latestTicks(limit = 50): Promise<MarketTick[]> {
+    const result = await this.pool.query<MarketTickRow>(
+      `SELECT symbol, price, change_pct, as_of
+       FROM market_tick
+       ORDER BY as_of DESC
+       LIMIT $1`,
+      [limit],
+    );
+    return result.rows.map(rowToMarketTick);
   }
 
   /** Runs a function inside a transaction, committing or rolling back. */
