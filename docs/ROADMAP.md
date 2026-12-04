@@ -45,3 +45,69 @@ Interest weights from reading history.
 - [x] Track reads → update `InterestProfile` (`POST /reads`; interest learner in `services/processing/ranker`; `read_event` + `interest_profile` tables)
 - [x] Ranker weights "For you" by affinity (`GET /feed?userId=` re-ranks a recent window by recency + engagement + sector affinity, collapsing clusters)
 - [x] Notifications (APNs / FCM / web push) (`POST /devices` + `device_token` table; `PushNotifier` with an FCM transport and a no-op default)
+---
+
+# Phases 8+ — Proposed
+
+Phases 1–7 are shipped. The next phases below extend that base. They are
+ordered by a mix of leverage and how much groundwork already exists in the
+codebase; each is still shippable on its own. Rationale notes cite what mature
+news/aggregator products (Google News, Feedly, Ground News, Readwise Reader,
+Welcome.AI) ship in 2026 and what Velocity already stubs out.
+
+## Phase 8 — Semantic search & clustering
+Embeddings over the reserved `pgvector` column. Owner: `velocity-ai-engineer`
+(+ `velocity-platform-engineer` for the query endpoint).
+- [ ] Embed each `NewsItem` (title + summary) on ingestion into a `pgvector`
+      column; backfill existing rows. (The column is already reserved in
+      DATA_MODEL / schema.sql but unused.)
+- [ ] Upgrade same-story clustering from token-Jaccard to embedding cosine
+      similarity, catching same-story items that share little headline
+      vocabulary.
+- [ ] `GET /search?q=` — hybrid search fusing Postgres full-text (already
+      indexed) and vector similarity with Reciprocal Rank Fusion, which the
+      research consistently rates well above either method alone.
+
+## Phase 9 — Save, read-later & history
+Let users keep and revisit items. Owner: `velocity-platform-engineer` (API +
+tables) with `velocity-client-engineer` (UI).
+- [ ] `saved_item` table + `POST /saved` / `DELETE /saved/:id` / `GET /saved`.
+- [ ] Read-history view backed by the existing `read_event` table
+      (`GET /history`).
+- [ ] Client: bookmark affordance on cards, plus "Saved" and "History" screens.
+- [ ] Offline cache of saved items on the client (commute reading — a baseline
+      expectation for modern news apps).
+
+## Phase 10 — Daily digest & "Catch me up"
+On-demand and scheduled briefings. Owner: `velocity-ai-engineer` (briefing
+generation) + `velocity-platform-engineer` (scheduling + delivery).
+- [ ] `GET /digest?userId=` — a Claude Haiku briefing over the top ranked
+      items since the user's last visit, written as a short multi-item summary
+      (distinct from the existing per-item one-liners).
+- [ ] Scheduled morning digest delivered via the existing notifier / device
+      tokens; user picks the delivery time.
+- [ ] Reuse the `PushNotifier` + `device_token` infra from Phase 7.
+
+## Phase 11 — Source transparency & perspectives
+Make the cluster a feature, not just dedup. Owner: `velocity-aggregation-engineer`
+(source metadata) + `velocity-client-engineer` (UI).
+- [ ] Per-source metadata (outlet, ownership, a bias/lean rating sourced from a
+      third-party dataset) attached to `ItemSource`.
+- [ ] Cluster detail: "N sources covering this story" using the existing
+      `clusterId`, showing how different outlets frame the same event
+      (Ground News's core differentiator).
+- [ ] Optional "blindspot" surfacing: stories covered heavily by one lean and
+      little by another.
+
+## Phase 12 — Accounts, auth & platform hardening
+Turn the opaque `userId` into real accounts and finish deferred transports.
+Owner: `velocity-platform-engineer`.
+- [ ] Real user accounts + auth (OAuth / email); migrate the opaque
+      client-supplied `userId` to an authenticated subject. (The schema was
+      built ready for a users table to reference.)
+- [ ] Complete the APNs and web-push transports behind the existing
+      `PushNotifier` interface (Phase 7 shipped FCM + no-op placeholders).
+- [ ] Build out `apps/web` (currently a README only) on the shared
+      `@velocity/schema` + gateway API.
+- [ ] Hot-feed Redis caching with short TTLs for `GET /feed` (ARCHITECTURE §3
+      describes this cache; not yet implemented).
