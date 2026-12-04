@@ -68,3 +68,47 @@ CREATE TABLE IF NOT EXISTS market_tick (
 
 -- Freshest ticks first for the ticker strip.
 CREATE INDEX IF NOT EXISTS market_tick_as_of_idx ON market_tick (as_of DESC);
+
+-- Velocity AI — Phase 7 personalisation tables.
+--
+-- These power the "For you" ranker and read-driven interest learning. There is
+-- no auth system yet, so user_id is an opaque client-supplied id (e.g. a device
+-- or install id); the schema is ready for a real users table to reference later.
+--
+-- Idempotent: safe to run on every startup / migration.
+
+-- One learned interest profile per user. weights is a jsonb map of
+-- sector -> affinity (0..1), mirroring @velocity/schema InterestProfile.
+CREATE TABLE IF NOT EXISTS interest_profile (
+    user_id          TEXT PRIMARY KEY,
+    weights          JSONB NOT NULL DEFAULT '{}'::jsonb,
+    followed_handles TEXT[] NOT NULL DEFAULT '{}',
+    muted_sources    TEXT[] NOT NULL DEFAULT '{}',
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Append-only reading history. Each row is one "user read this item" signal,
+-- consumed by the interest learner to update interest_profile.
+CREATE TABLE IF NOT EXISTS read_event (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id    TEXT NOT NULL,
+    item_id    UUID NOT NULL,
+    sector     TEXT NOT NULL CHECK (
+                   sector IN ('finance', 'tech', 'gaming', 'sports', 'world', 'crypto')
+               ),
+    read_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Access path: a user's reads, newest first.
+CREATE INDEX IF NOT EXISTS read_event_user_idx ON read_event (user_id, read_at DESC);
+
+-- Registered push targets for notifications (APNs / FCM / web push). One row
+-- per device token; a user may have several. platform selects the sender.
+CREATE TABLE IF NOT EXISTS device_token (
+    token       TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    platform    TEXT NOT NULL CHECK (platform IN ('apns', 'fcm', 'webpush')),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS device_token_user_idx ON device_token (user_id);

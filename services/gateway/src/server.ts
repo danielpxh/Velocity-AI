@@ -3,11 +3,14 @@
  *
  * Handlers stay thin: they validate/sanitise input at the boundary (delegated
  * to the feed module) and delegate all logic to typed modules. Routes:
- *   GET /health      — liveness + DB connectivity + push stats.
- *   GET /feed        — paginated {@link FeedResponse}.
- *   GET /markets     — latest market ticks for the Markets tab.
- *   GET /stream/ws   — WebSocket push (PushEvent JSON messages).
- *   GET /stream/sse  — SSE push (lightweight fallback).
+ *   GET  /health      — liveness + DB connectivity + push stats.
+ *   GET  /feed        — paginated {@link FeedResponse}; personalised when
+ *                       ?userId= is supplied (Phase 7 "For you").
+ *   GET  /markets     — latest market ticks for the Markets tab.
+ *   POST /reads       — record a read + update the interest profile (Phase 7).
+ *   POST /devices     — register a device push token (Phase 7).
+ *   GET  /stream/ws   — WebSocket push (PushEvent JSON messages).
+ *   GET  /stream/sse  — SSE push (lightweight fallback).
  */
 
 import Fastify, { type FastifyInstance } from "fastify";
@@ -18,6 +21,12 @@ import { BadRequestError, getFeed, type RawFeedQuery } from "./feed.js";
 import { getLatestTicks } from "./markets.js";
 import { Hub } from "./hub.js";
 import { registerStreamRoutes } from "./stream.js";
+import {
+  BadInputError,
+  NotFoundError,
+  recordReadAndLearn,
+  registerDevice,
+} from "./personalisation.js";
 
 export interface ServerDeps {
   readonly db: Database;
@@ -27,6 +36,7 @@ interface FeedQuerystring {
   sector?: string;
   cursor?: string;
   limit?: string;
+  userId?: string;
 }
 
 export interface BuildResult {
@@ -65,6 +75,9 @@ export function buildServer(deps: ServerDeps): BuildResult {
         ...(request.query.limit !== undefined
           ? { limit: request.query.limit }
           : {}),
+        ...(request.query.userId !== undefined
+          ? { userId: request.query.userId }
+          : {}),
       };
 
       try {
@@ -82,6 +95,50 @@ export function buildServer(deps: ServerDeps): BuildResult {
     const ticker = await getLatestTicks(deps.db, request.log);
     return { ticker };
   });
+
+  // Phase 7: record a read and fold it into the user's interest profile.
+  app.post<{ Body: { userId?: unknown; itemId?: unknown } }>(
+    "/reads",
+    async (request, reply) => {
+      try {
+        const body = request.body ?? {};
+        const result = await recordReadAndLearn(deps.db, {
+          userId: body.userId,
+          itemId: body.itemId,
+        });
+        return { status: "ok", ...result };
+      } catch (err) {
+        if (err instanceof BadInputError) {
+          return reply.code(400).send({ error: err.message });
+        }
+        if (err instanceof NotFoundError) {
+          return reply.code(404).send({ error: err.message });
+        }
+        throw err;
+      }
+    },
+  );
+
+  // Phase 7: register a device push token for notifications.
+  app.post<{ Body: { userId?: unknown; token?: unknown; platform?: unknown } }>(
+    "/devices",
+    async (request, reply) => {
+      try {
+        const body = request.body ?? {};
+        await registerDevice(deps.db, {
+          userId: body.userId,
+          token: body.token,
+          platform: body.platform,
+        });
+        return reply.code(201).send({ status: "ok" });
+      } catch (err) {
+        if (err instanceof BadInputError) {
+          return reply.code(400).send({ error: err.message });
+        }
+        throw err;
+      }
+    },
+  );
 
   // Real-time push endpoints.
   registerStreamRoutes(app, hub);

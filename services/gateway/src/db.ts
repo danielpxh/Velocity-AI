@@ -1,16 +1,34 @@
 /**
- * Read-only database access for the gateway.
+ * Database access for the gateway.
  *
- * The gateway only reads from the `news_item` table; the ingestion and
- * processing services own writes. Every query is parameterised — no client
- * input is ever interpolated into SQL text. Inputs are typed and validated by
- * callers (see {@link FeedQuery}); this module trusts only its typed arguments.
+ * Reads from `news_item` and `market_tick` back the feed and ticker. Phase 7
+ * adds user-owned writes — read events, interest profiles, and device tokens —
+ * since personalisation state originates at the client, not in ingestion. The
+ * ingestion/processing services still own all `news_item` and `market_tick`
+ * writes. Every query is parameterised; no client input is interpolated into
+ * SQL text. Inputs are typed and validated by callers.
  */
 
 import pg from "pg";
 import type { Sector } from "@velocity/schema";
 import type { FeedCursor } from "./cursor.js";
 import type { MarketTickRow, NewsItemRow } from "./mapper.js";
+
+/** Row shape of `interest_profile`. `weights` is a jsonb sector->affinity map. */
+export interface InterestProfileRow {
+  user_id: string;
+  weights: Record<string, number>;
+  followed_handles: string[];
+  muted_sources: string[];
+  updated_at: Date | string;
+}
+
+/** Row shape of `device_token`. */
+export interface DeviceTokenRow {
+  token: string;
+  user_id: string;
+  platform: "apns" | "fcm" | "webpush";
+}
 
 const { Pool } = pg;
 
@@ -111,6 +129,124 @@ export class Database {
     `;
 
     const result = await this.pool.query<NewsItemRow>(sql, params);
+    return result.rows;
+  }
+
+  /**
+   * Fetch a recent candidate window for personalised ranking (Phase 7). The
+   * ranker needs a pool of fresh items to re-sort by a user's affinity, so this
+   * returns the newest `limit` items (optionally within a sector) ignoring any
+   * cursor. Ranking + pagination happen in the feed layer over this window.
+   */
+  async fetchRankingCandidates(
+    limit: number,
+    sector?: Sector,
+  ): Promise<NewsItemRow[]> {
+    const params: unknown[] = [];
+    let where = "";
+    if (sector !== undefined) {
+      params.push(sector);
+      where = `WHERE sector = $${params.length}`;
+    }
+    params.push(limit);
+    const sql = `
+      SELECT ${NEWS_ITEM_COLUMNS}
+      FROM news_item
+      ${where}
+      ORDER BY timestamp DESC, id DESC
+      LIMIT $${params.length}
+    `;
+    const result = await this.pool.query<NewsItemRow>(sql, params);
+    return result.rows;
+  }
+
+  /**
+   * Load a user's interest profile, or undefined when they have no history.
+   * The `weights` column is jsonb (sector -> affinity); callers normalise it
+   * against the full sector set.
+   */
+  async fetchInterestProfile(
+    userId: string,
+  ): Promise<InterestProfileRow | undefined> {
+    const result = await this.pool.query<InterestProfileRow>(
+      `SELECT user_id, weights, followed_handles, muted_sources, updated_at
+       FROM interest_profile
+       WHERE user_id = $1`,
+      [userId],
+    );
+    return result.rows[0];
+  }
+
+  /**
+   * Record a read event and return the item's sector (needed to update the
+   * interest profile). Returns undefined when the item id is unknown, so the
+   * caller can 404 rather than learn from a phantom read.
+   */
+  async recordRead(userId: string, itemId: string): Promise<Sector | undefined> {
+    const item = await this.pool.query<{ sector: string }>(
+      `SELECT sector FROM news_item WHERE id = $1`,
+      [itemId],
+    );
+    const sector = item.rows[0]?.sector as Sector | undefined;
+    if (sector === undefined) {
+      return undefined;
+    }
+    await this.pool.query(
+      `INSERT INTO read_event (user_id, item_id, sector) VALUES ($1, $2, $3)`,
+      [userId, itemId, sector],
+    );
+    return sector;
+  }
+
+  /** Upsert a user's interest profile (latest learned weights win). */
+  async upsertInterestProfile(profile: {
+    userId: string;
+    weights: Record<string, number>;
+    followedHandles: string[];
+    mutedSources: string[];
+    updatedAt: string;
+  }): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO interest_profile
+         (user_id, weights, followed_handles, muted_sources, updated_at)
+       VALUES ($1, $2::jsonb, $3, $4, $5)
+       ON CONFLICT (user_id) DO UPDATE SET
+         weights = EXCLUDED.weights,
+         followed_handles = EXCLUDED.followed_handles,
+         muted_sources = EXCLUDED.muted_sources,
+         updated_at = EXCLUDED.updated_at`,
+      [
+        profile.userId,
+        JSON.stringify(profile.weights),
+        profile.followedHandles,
+        profile.mutedSources,
+        profile.updatedAt,
+      ],
+    );
+  }
+
+  /** Register (or refresh) a device push token. Idempotent on the token. */
+  async registerDeviceToken(
+    token: string,
+    userId: string,
+    platform: "apns" | "fcm" | "webpush",
+  ): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO device_token (token, user_id, platform)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (token) DO UPDATE SET
+         user_id = EXCLUDED.user_id,
+         platform = EXCLUDED.platform`,
+      [token, userId, platform],
+    );
+  }
+
+  /** All registered device tokens for a user. */
+  async fetchDeviceTokens(userId: string): Promise<DeviceTokenRow[]> {
+    const result = await this.pool.query<DeviceTokenRow>(
+      `SELECT token, user_id, platform FROM device_token WHERE user_id = $1`,
+      [userId],
+    );
     return result.rows;
   }
 

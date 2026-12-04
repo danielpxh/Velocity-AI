@@ -67,4 +67,56 @@ export function decodeCursor(raw: string): FeedCursor {
   return { timestamp, id };
 }
 
+/**
+ * Cursor for the personalised feed, which is ordered by `(rankScore DESC, id)`
+ * rather than by time. Captures the last item's score and id so the next page
+ * continues strictly "after" it under that order.
+ */
+export interface RankCursor {
+  /** rankScore of the last item on the previous page. */
+  readonly rankScore: number;
+  /** Id of the last item on the previous page (tie-breaker). */
+  readonly id: string;
+}
+
+/** Encode a rank cursor to an opaque base64url string. */
+export function encodeRankCursor(cursor: RankCursor): string {
+  const json = JSON.stringify({ r: cursor.rankScore, i: cursor.id });
+  return Buffer.from(json, "utf8").toString("base64url");
+}
+
+/** Decode and validate a rank cursor. Throws {@link CursorError} if malformed. */
+export function decodeRankCursor(raw: string): RankCursor {
+  let decoded: string;
+  try {
+    decoded = Buffer.from(raw, "base64url").toString("utf8");
+  } catch {
+    throw new CursorError("Cursor is not valid base64url");
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decoded);
+  } catch {
+    throw new CursorError("Cursor payload is not valid JSON");
+  }
+
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new CursorError("Cursor payload must be an object");
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const rankScore = record["r"];
+  const id = record["i"];
+
+  if (typeof rankScore !== "number" || !Number.isFinite(rankScore)) {
+    throw new CursorError("Cursor rankScore is invalid");
+  }
+  if (typeof id !== "string") {
+    throw new CursorError("Cursor is missing required fields");
+  }
+
+  return { rankScore, id };
+}
+
 export { CursorError };

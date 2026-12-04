@@ -13,6 +13,7 @@ import type { Database } from "./db.js";
 import { decodeCursor, encodeCursor, type FeedCursor } from "./cursor.js";
 import { rowToNewsItem } from "./mapper.js";
 import { getLatestTicks, type Logger } from "./markets.js";
+import { getPersonalisedFeed } from "./personalisedFeed.js";
 
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
@@ -22,6 +23,27 @@ export interface RawFeedQuery {
   readonly sector?: string;
   readonly cursor?: string;
   readonly limit?: string;
+  /**
+   * Opaque client-supplied user id. When present, the feed is personalised:
+   * items are re-ranked by the user's learned interest affinity (Phase 7).
+   */
+  readonly userId?: string;
+}
+
+/** Max length of a client-supplied user id, to bound DB keys and logs. */
+const MAX_USER_ID_LENGTH = 128;
+
+function parseUserId(raw: string | undefined): string | undefined {
+  if (raw === undefined || raw.trim() === "") {
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length > MAX_USER_ID_LENGTH) {
+    throw new BadRequestError(
+      `Invalid userId: exceeds ${MAX_USER_ID_LENGTH} characters`,
+    );
+  }
+  return trimmed;
 }
 
 /** Thrown when client input fails validation; maps to HTTP 400. */
@@ -84,6 +106,32 @@ export async function getFeed(
 ): Promise<FeedResponse> {
   const sector = parseSector(raw.sector);
   const limit = parseLimit(raw.limit);
+  const userId = parseUserId(raw.userId);
+
+  // Personalised "For you" path (Phase 7): re-rank a recent window by the
+  // user's learned interest affinity. Falls back to the chronological feed on
+  // any ranking failure so a personalisation outage never breaks the feed.
+  if (userId !== undefined) {
+    try {
+      return await getPersonalisedFeed(db, log, {
+        userId,
+        limit,
+        ...(sector !== undefined ? { sector } : {}),
+        // The personalised path uses a rank cursor, so it decodes the raw
+        // string itself rather than reusing the chronological FeedCursor.
+        ...(raw.cursor !== undefined ? { cursor: raw.cursor } : {}),
+      });
+    } catch (err) {
+      if (err instanceof BadRequestError) {
+        throw err;
+      }
+      log.error(
+        { err },
+        "personalised feed failed; serving chronological feed",
+      );
+    }
+  }
+
   const cursor = parseCursor(raw.cursor);
 
   // Fetch one extra row to detect whether another page exists.
