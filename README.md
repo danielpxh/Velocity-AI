@@ -59,3 +59,7 @@ one is unset. See [infra/README.md](infra/README.md) for details.
 
 For TypeScript development without Docker, `npm install && npm run build` at the
 repo root builds every workspace.
+
+## License
+
+[MIT](LICENSE) © danielpxh

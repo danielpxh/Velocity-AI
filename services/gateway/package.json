@@ -4,7 +4,7 @@
   "description": "Velocity AI — API gateway + push server (REST, WebSocket/SSE, Redis fan-out, cache, push).",
   "type": "module",
   "main": "dist/index.js",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "build": "tsc -p tsconfig.json",

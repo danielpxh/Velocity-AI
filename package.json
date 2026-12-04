@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Velocity AI — real-time cross-sector news aggregation",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "workspaces": [
     "packages/*",
     "services/*",

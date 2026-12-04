@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Velocity AI — React Native client (iOS, Android, web via RN Web). The Briefed feed, market ticker, cards, and bottom navigation.",
   "type": "module",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "private": true,
   "main": "index.ts",
   "scripts": {
