@@ -70,9 +70,25 @@ interface InterestProfile {
 
 ## Dedup strategy
 
-1. Compute `dedupHash` = hash(canonical URL) when a URL exists.
-2. For items without a stable URL (tweets) or near-duplicate headlines, compute a headline fingerprint (normalised tokens) and compare similarity.
-3. Group matches under a shared `clusterId`; the highest-engagement item becomes the cluster's display item.
+Two distinct mechanisms, at different stages:
+
+**1. Exact dedup (ingestion, `services/aggregation`).** `dedupHash` =
+`sha256("url:" + canonical URL)` when a usable http(s) URL exists, else
+`sha256("headline:" + fingerprint)` (lowercased, punctuation stripped,
+stopwords dropped, tokens sorted + deduped). A unique index on `dedupHash`
+guarantees the same URL or an identical headline token set can never land
+twice.
+
+**2. Same-story clustering (processing, `services/processing`).** Exact dedup
+cannot see the same story reported by different outlets with different URLs and
+wording. The clustering stage compares normalised headlines by token-set
+Jaccard similarity (within the same sector) and assigns matches a shared
+`clusterId`. The personalised ranker then collapses each cluster to its single
+highest-scoring item for display.
+
+> Embedding-based clustering (via the reserved `pgvector` column) would catch
+> same-story items that share little headline vocabulary; the token-Jaccard
+> clusterer is the current, dependency-free implementation.
 
 ## Storage notes
 

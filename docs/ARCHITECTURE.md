@@ -60,12 +60,12 @@ Every item is **deduplicated** (URL hash + headline similarity) and **normalised
 
 ## 3. Processing
 
-- **Classifier** — tags each item by sector (Finance, Tech, Gaming, Sports, World, Crypto).
-- **Summariser** — an AI model generates a one-line digest (Claude Haiku: fast, cheap).
-- **Deduplicator** — clusters the same story reported by multiple sources into one card.
-- **Ranker** — scores by recency + engagement + user interest affinity.
+- **Classifier** — tags each item by sector (Finance, Tech, Gaming, Sports, World, Crypto). Deterministic weighted-keyword scoring, with an LLM escalation path for low-confidence items.
+- **Summariser** — an AI model generates a one-line digest (Claude Haiku: fast, cheap), with a deterministic offline fallback when no API key is configured.
+- **Deduplicator** — clusters the same story reported by multiple sources into one card via headline-token similarity, assigning a shared `clusterId`.
+- **Ranker** — scores by recency + engagement + user interest affinity, and collapses same-story clusters for the personalised feed.
 
-Storage: **PostgreSQL + pgvector** (full-text now, semantic similarity later). **Redis** caches hot feeds with short TTLs and runs the **pub/sub bus** that broadcasts new items to every connected client.
+Storage: **PostgreSQL + pgvector** (full-text today; the pgvector column is reserved for embedding-based semantic clustering). **Redis** caches hot feeds with short TTLs and runs the **pub/sub bus** that broadcasts new items to every connected client.
 
 ## 4. Delivery
 
@@ -77,4 +77,8 @@ A pub/sub bus (Redis Pub/Sub now, Kafka if scale demands) fans out the moment ne
 
 ## Feedback loop
 
-Client reading history feeds back into **user prefs / interests**, which the ranker uses to personalise the "For you" feed.
+Client reading history feeds back into **user prefs / interests**, which the
+ranker uses to personalise the "For you" feed. A client reports reads to
+`POST /reads`; the gateway appends a `read_event` and updates the user's
+`InterestProfile`, which `GET /feed?userId=` then reads to re-rank. Out-of-app
+alerts go through registered device tokens (`POST /devices`).

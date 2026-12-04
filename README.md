@@ -43,4 +43,19 @@ velocity/
 
 ## Getting started
 
-Work through the [roadmap](docs/ROADMAP.md) in order. Phase 1 is RSS + NewsAPI → normalised DB → REST endpoint → basic feed UI.
+All seven roadmap phases are shipped (see the [roadmap](docs/ROADMAP.md)). To
+run the full stack locally (requires Docker):
+
+```sh
+cp .env.example .env     # fill in any secrets you have; all are optional
+docker compose -f infra/docker-compose.yml up --build
+```
+
+The gateway serves `http://localhost:4000` (`/feed`, `/markets`, `/reads`,
+`/devices`, plus `/stream/ws` and `/stream/sse`); the aggregation service
+ingests and enriches on a scheduler loop. Every third-party credential
+(Anthropic, FCM, source APIs) is optional — the stack degrades gracefully when
+one is unset. See [infra/README.md](infra/README.md) for details.
+
+For TypeScript development without Docker, `npm install && npm run build` at the
+repo root builds every workspace.
