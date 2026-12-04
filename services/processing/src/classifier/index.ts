@@ -19,4 +19,10 @@ export type {
   LlmClassifierResult,
 } from "./llm.js";
 
+export {
+  classifyWithEscalation,
+  MIN_LLM_OVERRIDE_CONFIDENCE,
+  type EscalatingClassifierOptions,
+} from "./escalate.js";
+
 export { DEFAULT_SECTOR, MIN_CONFIDENT_SCORE } from "./config.js";

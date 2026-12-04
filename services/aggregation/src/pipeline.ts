@@ -1,5 +1,5 @@
 /**
- * Ingestion pipeline: poll sources -> sanitise -> normalise -> dedup -> store.
+ * Ingestion pipeline: poll -> sanitise -> normalise -> dedup -> enrich -> store.
  *
  * Connectors return RawEntry lists (and never throw — they isolate their own
  * failures). This module sanitises and normalises them, drops in-batch
@@ -18,6 +18,15 @@ import type { PushPublisher } from "./publisher.js";
 
 /** A connector is any async producer of RawEntry[] that never throws. */
 export type Connector = () => Promise<RawEntry[]>;
+
+/**
+ * An enricher runs the Phase 6 processing stages (AI summary + same-story
+ * clustering) over a normalised batch, returning the enriched items. It runs
+ * BEFORE insert so stored and published items already carry `summary` and
+ * `clusterId`. It must never throw — on failure it returns the items unchanged
+ * so ingestion is never blocked by an AI outage.
+ */
+export type Enricher = (items: readonly NewsItem[]) => Promise<NewsItem[]>;
 
 /** Re-export so runner.ts can import from one place. */
 export type { ItemClassifier } from "./normalise.js";
@@ -82,9 +91,26 @@ export async function runIngestion(
   connectors: readonly Connector[] = DEFAULT_CONNECTORS,
   classifier?: ItemClassifier,
   publisher?: PushPublisher,
+  enrich?: Enricher,
 ): Promise<IngestResult> {
   const rawEntries = await collect(connectors);
-  const items = normaliseBatch(rawEntries, classifier);
+  const normalised = normaliseBatch(rawEntries, classifier);
+
+  // Phase 6 enrichment (AI summary + same-story clustering) runs before insert
+  // so stored and published items already carry summary + clusterId. The
+  // enricher isolates its own failures; this guard is a last resort.
+  let items = normalised;
+  if (enrich !== undefined && normalised.length > 0) {
+    try {
+      items = await enrich(normalised);
+    } catch (error) {
+      logger.error("enrichment threw unexpectedly (storing raw items)", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      items = normalised;
+    }
+  }
+
   // Publish each newly-inserted item to the live bus (best-effort — the
   // publisher swallows its own failures so ingestion never blocks on Redis).
   const { inserted, skipped } = await store.insertMany(

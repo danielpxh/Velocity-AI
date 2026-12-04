@@ -18,6 +18,7 @@ import { logger } from "./logger.js";
 import { runIngestion, runMarketPoll } from "./pipeline.js";
 import type { ItemClassifier } from "./normalise.js";
 import { createPublisher } from "./publisher.js";
+import { createEnricher } from "./enrich.js";
 import { NewsStore } from "./store.js";
 
 /**
@@ -40,6 +41,8 @@ const processingClassifier: ItemClassifier = (item) => {
 async function main(): Promise<void> {
   const store = new NewsStore();
   const publisher = createPublisher();
+  // Phase 6: AI summary + same-story clustering, applied before insert/publish.
+  const enrich = createEnricher();
   try {
     await store.migrate();
     const result = await runIngestion(
@@ -47,6 +50,7 @@ async function main(): Promise<void> {
       undefined,
       processingClassifier,
       publisher,
+      enrich,
     );
     logger.info("ingestion run finished", { ...result });
     const market = await runMarketPoll(store, undefined, publisher);
