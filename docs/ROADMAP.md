@@ -35,13 +35,13 @@ WebSocket push for live updates.
 - [x] WebSocket + SSE delivery from gateway (`/stream/ws`, `/stream/sse`)
 - [x] Client subscribes; new items prepend and the ticker updates without refresh
 
-## Phase 6 — AI layer
+## Phase 6 — AI layer ✅
 Summarisation + deduplication clustering.
-- [ ] Claude Haiku one-line summaries
-- [ ] Same-story clustering across sources
+- [x] Claude Haiku one-line summaries (`services/processing` summariser stage; `claude-haiku-5-5`, deterministic offline fallback, wired into ingestion before insert/publish)
+- [x] Same-story clustering across sources (token-Jaccard clusterer assigns `clusterId`; LLM classifier escalation hook now wired for low-confidence items)
 
-## Phase 7 — Personalisation
+## Phase 7 — Personalisation ✅
 Interest weights from reading history.
-- [ ] Track reads → update `InterestProfile`
-- [ ] Ranker weights "For you" by affinity
-- [ ] Notifications (APNs / FCM / web push)
+- [x] Track reads → update `InterestProfile` (`POST /reads`; interest learner in `services/processing/ranker`; `read_event` + `interest_profile` tables)
+- [x] Ranker weights "For you" by affinity (`GET /feed?userId=` re-ranks a recent window by recency + engagement + sector affinity, collapsing clusters)
+- [x] Notifications (APNs / FCM / web push) (`POST /devices` + `device_token` table; `PushNotifier` with an FCM transport and a no-op default)

@@ -1,0 +1,36 @@
+# Keep the build context small and deterministic. Dependencies and build
+# artefacts are produced inside the image, never copied from the host.
+node_modules
+**/node_modules
+dist
+**/dist
+build
+out
+.next
+.expo
+*.tsbuildinfo
+
+# Secrets and local env — never bake into an image.
+.env
+.env.*
+!.env.example
+
+# VCS / editor / OS noise
+.git
+.gitignore
+.idea
+.vscode
+*.swp
+.DS_Store
+Thumbs.db
+
+# Client workspace (not part of the server image)
+apps/mobile
+
+# Logs and local data
+logs
+*.log
+pgdata
+redisdata
+*.sqlite
+*.sqlite3

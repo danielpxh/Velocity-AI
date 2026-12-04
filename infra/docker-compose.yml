@@ -1,9 +1,17 @@
-# Velocity AI — local dev infrastructure.
+# Velocity AI — local dev + single-host deployment stack.
 #
 # Postgres (with pgvector, reserved for semantic clustering — see
-# docs/DATA_MODEL.md) + Redis (hot-feed cache + pub/sub bus). Versions are
-# pinned for reproducibility. Credentials here are LOCAL DEV DEFAULTS only and
-# match .env.example; never reuse them outside local development.
+# docs/DATA_MODEL.md) + Redis (hot-feed cache + pub/sub bus) + the three Node
+# services. Versions are pinned for reproducibility. Credentials here are LOCAL
+# DEV DEFAULTS only and match .env.example; never reuse them outside local dev.
+#
+# Secrets (ANTHROPIC_API_KEY, source API keys, push creds) are read from a .env
+# file in the repo root — copy .env.example to .env and fill them in. They are
+# optional: the AI summariser, LLM escalation, and notifier all degrade to
+# offline/no-op behaviour when their key is unset, so the stack runs without
+# any third-party credentials.
+#
+# Run from the repo root:  docker compose -f infra/docker-compose.yml up --build
 
 services:
   postgres:
@@ -34,6 +42,67 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # API gateway + real-time push (REST /feed, /markets, /reads, /devices, WS/SSE).
+  gateway:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["node", "services/gateway/dist/index.js"]
+    environment:
+      # Service DNS names inside the compose network, not localhost.
+      DATABASE_URL: postgresql://velocity:velocity@postgres:5432/velocity
+      REDIS_URL: redis://redis:6379
+      PORT: "4000"
+      # Phase 7 push notifications (optional; no-op when unset).
+      FCM_SERVER_KEY: ${FCM_SERVER_KEY:-}
+      WEB_PUSH_VAPID_PUBLIC_KEY: ${WEB_PUSH_VAPID_PUBLIC_KEY:-}
+      WEB_PUSH_VAPID_PRIVATE_KEY: ${WEB_PUSH_VAPID_PRIVATE_KEY:-}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Ingestion + Phase 6 enrichment (classify → summarise → cluster → store →
+  # publish). The runner does a single pass by design, so the scheduler lives
+  # here: a shell loop invokes it every INGEST_INTERVAL_SECONDS. It also runs
+  # the migration (NewsStore.migrate) on every pass, which applies the Phase 7
+  # tables idempotently.
+  aggregation:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - |
+        echo "aggregation scheduler: every ${INGEST_INTERVAL_SECONDS:-300}s"
+        while true; do
+          node services/aggregation/dist/runner.js || echo "ingest pass failed (continuing)"
+          sleep "${INGEST_INTERVAL_SECONDS:-300}"
+        done
+    environment:
+      DATABASE_URL: postgresql://velocity:velocity@postgres:5432/velocity
+      REDIS_URL: redis://redis:6379
+      INGEST_INTERVAL_SECONDS: ${INGEST_INTERVAL_SECONDS:-300}
+      # Phase 6 AI summariser + LLM classifier escalation (optional; falls back
+      # to a deterministic one-line digest and skips escalation when unset).
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
+      # Source connectors (optional; each connector skips gracefully when unset).
+      NEWSAPI_KEY: ${NEWSAPI_KEY:-}
+      ALPHA_VANTAGE_KEY: ${ALPHA_VANTAGE_KEY:-}
+      TWITTER_BEARER_TOKEN: ${TWITTER_BEARER_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   postgres-data:
